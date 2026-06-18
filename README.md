@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 <p align="center">
   <img src="frontend/logo.png" alt="TruthLens AI Logo" width="160" />
 </p>
@@ -108,51 +107,51 @@ TruthLens AI addresses all of these by providing a **comprehensive, evidence-bas
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         TRUTHLENS AI v2.0                          │
+│                         TRUTHLENS AI v2.0                           │
 │                    Autonomous Research Platform                     │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                     │
 │  ┌───────────────┐    ┌──────────────────────────────────────────┐  │
-│  │   Frontend     │    │              Backend (FastAPI)           │  │
-│  │   HTML/CSS/JS  │◄──►│                                          │  │
-│  │   SSE Stream   │    │  ┌────────────────────────────────────┐  │  │
-│  │   Dashboard    │    │  │    9-Stage Analysis Pipeline       │  │  │
+│  │   Frontend    │    │          Backend (FastAPI)               │  │
+│  │   HTML/CSS/JS │◄──►│                                          │  │
+│  │   SSE Stream  │    │  ┌────────────────────────────────────┐  │  │
+│  │   Dashboard   │    │  │      9-Stage Analysis Pipeline     │  │  │
 │  └───────────────┘    │  │                                    │  │  │
-│                        │  │  1. Text Extraction (Multi-Engine) │  │  │
-│                        │  │  2. Source Credibility DB (200+)   │  │  │
-│                        │  │  3. Domain Security & Trust        │  │  │
-│                        │  │  4. Linguistic NLP Analysis        │  │  │
-│                        │  │  5. Claim Extraction (Gemini AI)   │  │  │
-│                        │  │  6. Fact-Check RSS Feeds           │  │  │
-│                        │  │  7. Live Web Verification          │  │  │
-│                        │  │  8. Tone & Bias Analysis           │  │  │
-│                        │  │  9. Final Verdict Synthesis        │  │  │
-│                        │  └────────────────────────────────────┘  │  │
-│                        │                                          │  │
-│                        │  ┌────────────────────────────────────┐  │  │
-│                        │  │  Multi-Agent Deep Research (v5.0)  │  │  │
-│                        │  │                                    │  │  │
-│                        │  │  ┌──────────────────────────────┐  │  │  │
-│                        │  │  │   ITERATIVE REASONING LOOP   │  │  │  │
-│                        │  │  │   (Max 3 Iterations)          │  │  │  │
-│                        │  │  │                              │  │  │  │
-│                        │  │  │  QueryAgent ──► ScraperAgent │  │  │  │
-│                        │  │  │       │              │        │  │  │  │
-│                        │  │  │       ▼              ▼        │  │  │  │
-│                        │  │  │  RAGAgent ◄── VisionAgent    │  │  │  │
-│                        │  │  │       │                       │  │  │  │
-│                        │  │  │       ▼                       │  │  │  │
-│                        │  │  │  CrossRefAgent                │  │  │  │
-│                        │  │  │       │                       │  │  │  │
-│                        │  │  │       ▼                       │  │  │  │
-│                        │  │  │  CriticAgent ──► LOOP?       │  │  │  │
-│                        │  │  │       │     YES──►(back to 1) │  │  │  │
-│                        │  │  │       │ NO                    │  │  │  │
-│                        │  │  │       ▼                       │  │  │  │
-│                        │  │  │  SynthesisAgent ──► REPORT   │  │  │  │
-│                        │  │  └──────────────────────────────┘  │  │  │
-│                        │  └────────────────────────────────────┘  │  │
-│                        └──────────────────────────────────────────┘  │
+│                       │  │  1. Text Extraction (Multi-Engine) │  │  │
+│                       │  │  2. Source Credibility DB (200+)   │  │  │
+│                       │  │  3. Domain Security & Trust        │  │  │
+│                       │  │  4. Linguistic NLP Analysis        │  │  │
+│                       │  │  5. Claim Extraction (Gemini AI)   │  │  │
+│                       │  │  6. Fact-Check RSS Feeds           │  │  │
+│                       │  │  7. Live Web Verification          │  │  │
+│                       │  │  8. Tone & Bias Analysis           │  │  │
+│                       │  │  9. Final Verdict Synthesis        │  │  │
+│                       │  └────────────────────────────────────┘  │  │
+│                       │                                          │  │
+│                       │  ┌────────────────────────────────────┐  │  │
+│                       │  │   Multi-Agent Deep Research (v5.0) │  │  │
+│                       │  │                                    │  │  │
+│                       │  │  ┌──────────────────────────────┐  │  │  │
+│                       │  │  │    ITERATIVE REASONING LOOP  │  │  │  │
+│                       │  │  │      (Max 3 Iterations)      │  │  │  │
+│                       │  │  │                              │  │  │  │
+│                       │  │  │ QueryAgent ──► ScraperAgent  │  │  │  │
+│                       │  │  │      │              │        │  │  │  │
+│                       │  │  │      ▼              ▼        │  │  │  │
+│                       │  │  │ RAGAgent ◄── VisionAgent     │  │  │  │
+│                       │  │  │      │                       │  │  │  │
+│                       │  │  │      ▼                       │  │  │  │
+│                       │  │  │ CrossRefAgent                │  │  │  │
+│                       │  │  │      │                       │  │  │  │
+│                       │  │  │      ▼                       │  │  │  │
+│                       │  │  │ CriticAgent ──► LOOP?        │  │  │  │
+│                       │  │  │      │      YES ─► Back to 1 │  │  │  │
+│                       │  │  │      │      NO               │  │  │  │
+│                       │  │  │      ▼                       │  │  │  │
+│                       │  │  │ SynthesisAgent ─► REPORT     │  │  │  │
+│                       │  │  └──────────────────────────────┘  │  │  │
+│                       │  └────────────────────────────────────┘  │  │
+│                       └──────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -289,70 +288,72 @@ When a claim enters the Deep Research system, it goes through the following orch
 
 ```
                         ┌──────────────────────────┐
-                        │       INPUT: Claim        │
+                        │      INPUT: Claim        │
                         └─────────┬────────────────┘
                                   │
-                    ┌─────────────▼──────────────────┐
-                    │      ITERATION LOOP (1–3)       │
-                    │                                 │
-                    │  ┌────────────────────────────┐ │
-                    │  │  1. QueryExpansionAgent     │ │
-                    │  │  Decomposes claim → YAKE    │ │
-                    │  │  keywords → synonym expand  │ │
-                    │  │  → adversarial queries      │ │
-                    │  └────────────┬───────────────┘ │
+                    ┌─────────────▼────────────────────┐
+                    │      ITERATION LOOP (1–3)        │
+                    │                                  │
+                    │  ┌────────────────────────────┐  │
+                    │  │ 1. QueryExpansionAgent     │  │
+                    │  │ Decomposes claim → YAKE    │  │
+                    │  │ keywords → synonym expand  │  │
+                    │  │ → adversarial queries      │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │  ┌────────────▼───────────────┐ │
-                    │  │  2. ScraperAgent            │ │
-                    │  │  DuckDuckGo + Bing RSS →   │ │
-                    │  │  Jina Reader + Trafilatura  │ │
-                    │  │  + Playwright fallback      │ │
-                    │  └────────────┬───────────────┘ │
+                    │  ┌────────────▼───────────────┐  │
+                    │  │ 2. ScraperAgent            │  │
+                    │  │ DuckDuckGo + Bing RSS →    │  │
+                    │  │ Jina Reader + Trafilatura  │  │
+                    │  │ + Playwright fallback      │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │  ┌────────────▼───────────────┐ │
-                    │  │  3. RAGAgent (if ≥5 docs)  │ │
-                    │  │  ChromaDB embedding →      │ │
-                    │  │  semantic retrieval         │ │
-                    │  └────────────┬───────────────┘ │
+                    │  ┌────────────▼───────────────┐  │
+                    │  │ 3. RAGAgent (if ≥5 docs)   │  │
+                    │  │ ChromaDB embedding →       │  │
+                    │  │ semantic retrieval         │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │  ┌────────────▼───────────────┐ │
-                    │  │  4. VisionAgent (iter 1)   │ │
-                    │  │  OpenCV + Tesseract OCR →  │ │
-                    │  │  chart/graph analysis      │ │
-                    │  └────────────┬───────────────┘ │
+                    │  ┌────────────▼───────────────┐  │
+                    │  │ 4. VisionAgent (iter 1)    │  │
+                    │  │ OpenCV + Tesseract OCR →   │  │
+                    │  │ chart/graph analysis       │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │  ┌────────────▼───────────────┐ │
-                    │  │  5. CrossReferenceAgent    │ │
-                    │  │  TF-IDF vectorization →    │ │
-                    │  │  cosine similarity →       │ │
-                    │  │  stance detection          │ │
-                    │  └────────────┬───────────────┘ │
+                    │  ┌────────────▼───────────────┐  │
+                    │  │ 5. CrossReferenceAgent     │  │
+                    │  │ TF-IDF vectorization →     │  │
+                    │  │ cosine similarity →        │  │
+                    │  │ stance detection           │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │  ┌────────────▼───────────────┐ │
-                    │  │  6. CriticAgent            │ │
-                    │  │  4-check evaluation:       │ │
-                    │  │  Coverage ✓ Balance ✓      │ │
-                    │  │  Authority ✓ Confidence ✓  │ │
-                    │  │                             │ │
-                    │  │  Decision: COMPLETE or      │ │
-                    │  │  NEEDS_MORE_RESEARCH        │ │
-                    │  └────────────┬───────────────┘ │
+                    │  ┌────────────▼───────────────┐  │
+                    │  │ 6. CriticAgent             │  │
+                    │  │ 4-check evaluation:        │  │
+                    │  │ Coverage ✓ Balance ✓      │  │
+                    │  │ Authority ✓ Confidence ✓  │  │
+                    │  │                            │  │
+                    │  │ Decision: COMPLETE or      │  │
+                    │  │ NEEDS_MORE_RESEARCH        │  │
+                    │  └────────────┬───────────────┘  │
                     │               │                  │
-                    │         ┌─────┴─────┐           │
-                    │         │ COMPLETE? │           │
-                    │         └─────┬─────┘           │
+                    │         ┌─────▼─────┐            │
+                    │         │ COMPLETE? │            │
+                    │         └─────┬─────┘            │
                     │          NO   │   YES            │
-                    │    ┌─────────┘   └──────────┐   │
-                    │    │(feedback)     │         │   │
-                    │    ▼               ▼         │   │
-                    │  [LOOP BACK]  [EXIT LOOP]    │   │
-                    └─────────────────────────────────┘
+                    │               │                  │
+                    │    ┌──────────┘ └──────────┐     │
+                    │    │                       │     │
+                    │    ▼                       ▼     │
+                    │ [LOOP BACK]         [EXIT LOOP]  │
+                    │                                  │
+                    └──────────────────────────────────┘
                                   │
-                    ┌─────────────▼──────────────────┐
-                    │  7. SynthesisAgent              │
-                    │  Weighted scoring + inline      │
-                    │  citations → FINAL REPORT       │
-                    └────────────────────────────────┘
+                    ┌─────────────▼────────────────────┐
+                    │ 7. SynthesisAgent                │
+                    │ Weighted scoring + inline        │
+                    │ citations → FINAL REPORT         │
+                    └──────────────────────────────────┘
 ```
 
 ---
