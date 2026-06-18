@@ -1,0 +1,5 @@
+## Future Scope
+* Chrome and Firefox Browser Extensions: Develop cross-platform browser extensions enabling students to highlight suspicious text or right-click social media links to instantly trigger background deep research verification without leaving their current tab.
+* Advanced LMS Portal Integration: Engineer direct plugin integrations with major Learning Management Systems (LMS) such as Canvas, Blackboard, or Moodle. This would allow educators to automatically generate media literacy worksheets and interactive grading quizzes based on recent news trends.
+* Multilingual & Multi-Modal Processing Capabilities: Expand the deep research architecture to seamlessly parse and verify non-English news articles. Additionally, integrate advanced computer vision models to accurately classify and detect sophisticated deepfake media, including manipulated images, audio, and video streams.
+* Decentralized Fact-Checking Network: Explore the potential of creating a decentralized, blockchain-backed ledger of verified claims to crowd-source credibility ratings and prevent single points of failure in the verification pipeline.

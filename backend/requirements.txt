@@ -1,0 +1,20 @@
+fastapi
+uvicorn
+python-dotenv
+google-generativeai
+requests
+trafilatura
+beautifulsoup4
+httpx
+feedparser
+ddgs
+yake
+scikit-learn
+nltk
+textblob
+# === AGI-Level Features (v4.0) ===
+chromadb
+sentence-transformers
+playwright
+opencv-python-headless
+pytesseract
