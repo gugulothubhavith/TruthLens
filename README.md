@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <p align="center">
   <img src="frontend/logo.png" alt="TruthLens AI Logo" width="160" />
 </p>
