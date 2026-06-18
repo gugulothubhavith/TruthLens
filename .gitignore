@@ -3,7 +3,7 @@
 
 # Local history and runtime data
 backend/analysis_history.json
-
+backend/utils/agents
 # Python
 __pycache__/
 *.py[cod]
