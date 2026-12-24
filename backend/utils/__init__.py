@@ -1,1 +1,1 @@
-# Utils module for Fake News Detector
+# Utilities for TruthLens Forensics

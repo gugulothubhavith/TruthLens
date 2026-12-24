@@ -1,13 +1,11 @@
 fastapi
 uvicorn
 python-dotenv
-google-generativeai
+openai
 requests
 trafilatura
 beautifulsoup4
 httpx
-feedparser
-ddgs
 yake
 scikit-learn
 nltk
@@ -18,3 +16,19 @@ sentence-transformers
 playwright
 opencv-python-headless
 pytesseract
+# === LMS / LTI 1.3 (optional — Phase 7) ===
+pyjwt
+cryptography
+pytest
+# === AGI-Level Features (Phase 1) ===
+langgraph
+langchain-core
+# === AGI-Level Features (Phase 2) ===
+neo4j
+spacy
+python-multipart
+Pillow
+sqlalchemy>=2.0.25,<3
+psycopg[binary]>=3.1,<4
+email-validator>=2.1,<3
+argon2-cffi>=23.1,<26

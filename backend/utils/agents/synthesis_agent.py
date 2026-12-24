@@ -44,7 +44,10 @@ def _compute_verdict(
         final_score = ratio * 100
     """
     # Filter out IRRELEVANT evidence
-    relevant = [e for e in evidence_chain if not e.get("is_irrelevant", False)]
+    relevant = [
+        e for e in evidence_chain
+        if not e.get("is_irrelevant", False) and (e.get("supports_claim") or e.get("contradicts_claim"))
+    ]
     
     if not relevant:
         # No relevant evidence found at all
@@ -229,7 +232,7 @@ async def run_synthesis_agent(
     client = get_nvidia_client()
     
     report = None
-    if client:
+    if client and verdict_data["verdict"] != "UNVERIFIED":
         try:
             logger.info("🧪 SynthesisAgent: Running Nvidia NIM Final Report Synthesis")
             yield {
@@ -240,7 +243,7 @@ async def run_synthesis_agent(
             }
             
             system_prompt = (
-                "You are the chief fact-checking synthesis agent for TruthLens AI, a misinformation detection platform built for students.\n"
+                "You are the chief fact-checking synthesis agent for TruthLens Forensics, an evidence-intelligence platform built for students.\n"
                 "Your job is to synthesize all accumulated evidence into a final credibility verdict report.\n"
                 "You must output ONLY a valid JSON object with the following keys:\n"
                 "  - 'verdict': one of 'TRUE', 'LIKELY_TRUE', 'DISPUTED', 'LIKELY_FALSE', 'FALSE'\n"
@@ -272,14 +275,16 @@ async def run_synthesis_agent(
                 f"Cited Evidence with Stance:\n{citations_text}\n"
             )
             
-            completion = client.chat.completions.create(
+            import asyncio
+            completion = await asyncio.to_thread(
+                client.chat.completions.create,
                 model=DEFAULT_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
                 ],
-                temperature=0.15,
-                max_tokens=1000
+                temperature=0.2,
+                max_tokens=1500
             )
             response_text = completion.choices[0].message.content.strip()
             if response_text.startswith("```"):
@@ -292,6 +297,11 @@ async def run_synthesis_agent(
             parsed = json.loads(response_text)
             
             verdict = str(parsed.get("verdict", verdict_data["verdict"])).upper()
+            allowed = {"TRUE", "LIKELY_TRUE", "FALSE", "LIKELY_FALSE", "DISPUTED", "UNVERIFIED"}
+            if (verdict not in allowed
+                    or (verdict in {"TRUE", "LIKELY_TRUE"} and not verdict_data["support_count"])
+                    or (verdict in {"FALSE", "LIKELY_FALSE"} and not verdict_data["contradict_count"])):
+                raise ValueError("Model verdict does not match the available evidence.")
             confidence = float(parsed.get("confidence", verdict_data["score"]))
             
             # Align confidence score with verdict to prevent LLM confusion

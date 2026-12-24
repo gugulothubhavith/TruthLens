@@ -1,43 +1,53 @@
-"""
-Free RSS Fact-Check Scanner — replaces Google Fact Check API
-=============================================================
-Scans 10 major fact-check organizations' RSS feeds.
-No API key. No cost. Uses feedparser + requests.
+"""Fact-check discovery through TruthLens SearchGrid (SearXNG).
+
+This module intentionally uses the same search boundary as the rest of the
+platform. It restricts queries to known fact-check publishers and records the
+SearchGrid engines that surfaced a review, rather than maintaining separate
+RSS-search infrastructure.
 """
 
-import feedparser
-import requests
-import re
+from __future__ import annotations
+
 import logging
+import os
+import re
 from dataclasses import dataclass, field
 from typing import List
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import time
+
+from utils.searchgrid import discover
 
 logger = logging.getLogger("TruthLensAI")
 
-# ── 10 Free Fact-Check RSS Feeds ─────────────────────────────────────
-FACTCHECK_FEEDS = [
-    {"org": "Snopes",           "url": "https://www.snopes.com/feed/",                              "region": "US"},
-    {"org": "PolitiFact",       "url": "https://www.politifact.com/rss/statements/",                "region": "US"},
-    {"org": "FactCheck.org",    "url": "https://www.factcheck.org/feed/",                           "region": "US"},
-    {"org": "Reuters FactCheck","url": "https://www.reuters.com/fact-check/rss.xml",                "region": "Global"},
-    {"org": "AP Fact Check",    "url": "https://apnews.com/hub/ap-fact-check/rss",                  "region": "Global"},
-    {"org": "Full Fact (UK)",   "url": "https://fullfact.org/feed/",                                "region": "UK"},
-    {"org": "Africa Check",     "url": "https://africacheck.org/feed/",                             "region": "Africa"},
-    {"org": "Lead Stories",     "url": "https://leadstories.com/rss/",                              "region": "US"},
-    {"org": "Logically Facts",  "url": "https://www.logically.ai/factchecks/rss.xml",               "region": "Global"},
-    {"org": "Check Your Fact",  "url": "https://checkyourfact.com/feed/",                           "region": "US"},
-]
+
+def _bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        return max(minimum, min(int(os.getenv(name, str(default))), maximum))
+    except ValueError:
+        return default
+
+# Trusted destinations, not alternate search providers. Queries are limited
+# to these domains and every returned URL is validated against this registry.
+FACTCHECK_SOURCES = {
+    "snopes.com": {"org": "Snopes", "region": "US"},
+    "politifact.com": {"org": "PolitiFact", "region": "US"},
+    "factcheck.org": {"org": "FactCheck.org", "region": "US"},
+    "reuters.com": {"org": "Reuters Fact Check", "region": "Global"},
+    "apnews.com": {"org": "AP Fact Check", "region": "Global"},
+    "fullfact.org": {"org": "Full Fact (UK)", "region": "UK"},
+    "africacheck.org": {"org": "Africa Check", "region": "Africa"},
+    "leadstories.com": {"org": "Lead Stories", "region": "US"},
+    "logicallyfacts.com": {"org": "Logically Facts", "region": "Global"},
+    "checkyourfact.com": {"org": "Check Your Fact", "region": "US"},
+}
 
 VERDICT_KEYWORDS = {
-    "true":          ["true", "accurate", "correct", "confirmed", "verified", "real", "fact"],
-    "false":         ["false", "fake", "wrong", "incorrect", "misinformation", "fabricated",
-                      "hoax", "debunked", "baseless", "lie", "untrue", "no evidence"],
-    "misleading":    ["misleading", "missing context", "out of context", "partly", "distorted",
-                      "exaggerated", "manipulated", "spun", "half"],
-    "unverified":    ["unverified", "unsubstantiated", "unclear", "unknown", "unproven"],
-    "satire":        ["satire", "parody", "joke", "humor", "fictional"],
+    "true": ["true", "accurate", "correct", "confirmed", "verified", "real", "fact"],
+    "false": ["false", "fake", "wrong", "incorrect", "misinformation", "fabricated",
+              "hoax", "debunked", "baseless", "lie", "untrue", "no evidence"],
+    "misleading": ["misleading", "missing context", "out of context", "partly", "distorted",
+                    "exaggerated", "manipulated", "spun", "half"],
+    "unverified": ["unverified", "unsubstantiated", "unclear", "unknown", "unproven"],
+    "satire": ["satire", "parody", "joke", "humor", "fictional"],
 }
 
 
@@ -51,151 +61,125 @@ class FreeFactCheckResult:
 
     def to_dict(self) -> dict:
         return {
-            "query":             self.claim_query,
+            "query": self.claim_query,
             "has_existing_factcheck": self.has_match,
-            "dominant_verdict":  self.dominant_verdict,
-            "confidence":        self.confidence,
-            "reviews":           [
+            "dominant_verdict": self.dominant_verdict,
+            "confidence": self.confidence,
+            "reviews": [
                 {
-                    "publisher_name": m.get("org"),
-                    "rating_text":    m.get("verdict"),
-                    "review_url":     m.get("url"),
-                    "title":          m.get("title"),
-                    "region":         m.get("region"),
+                    "publisher_name": match.get("org"),
+                    "rating_text": match.get("verdict"),
+                    "review_url": match.get("url"),
+                    "title": match.get("title"),
+                    "region": match.get("region"),
+                    "discovery_source": "SearchGrid (SearXNG)",
+                    "engines": match.get("engines", []),
                 }
-                for m in self.matches[:5]
+                for match in self.matches[:5]
             ],
         }
 
 
-# ── Feed Cache to avoid re-fetching on every request ─────────────────
-_feed_cache: dict = {}
-_cache_time: dict = {}
-CACHE_TTL = 1800  # 30 minutes
-
-
-def _fetch_feed(feed_info: dict) -> List[dict]:
-    """Fetch and parse a single RSS feed with caching."""
-    url = feed_info["url"]
-    org = feed_info["org"]
-    region = feed_info["region"]
-    now = time.time()
-
-    if url in _feed_cache and (now - _cache_time.get(url, 0)) < CACHE_TTL:
-        return _feed_cache[url]
-
-    try:
-        # feedparser handles most RSS/Atom formats
-        feed = feedparser.parse(url)
-        items = []
-        for entry in feed.entries[:50]:  # last 50 articles
-            title   = getattr(entry, "title", "") or ""
-            summary = getattr(entry, "summary", "") or ""
-            link    = getattr(entry, "link", "") or ""
-            items.append({
-                "org":     org,
-                "region":  region,
-                "title":   title,
-                "summary": summary,
-                "url":     link,
-                "text":    (title + " " + summary).lower(),
-            })
-        _feed_cache[url] = items
-        _cache_time[url] = now
-        logger.debug("  ✓ Fetched %d articles from %s", len(items), org)
-        return items
-    except Exception as e:
-        logger.debug("  ✗ Feed error %s: %s", org, e)
-        return []
+def _source_for_domain(domain: str) -> dict | None:
+    for allowed_domain, source in FACTCHECK_SOURCES.items():
+        if domain == allowed_domain or domain.endswith(f".{allowed_domain}"):
+            return source
+    return None
 
 
 def _keyword_match_score(claim_words: List[str], article_text: str) -> float:
-    """
-    How many claim keywords appear in the article text?
-    Returns 0.0 – 1.0.
-    """
     if not claim_words:
         return 0.0
-    hits = sum(1 for w in claim_words if w.lower() in article_text)
-    return hits / len(claim_words)
+    return sum(word in article_text for word in claim_words) / len(claim_words)
 
 
 def _detect_verdict(article_text: str, article_title: str) -> str:
-    """Infer verdict from title/summary keywords."""
-    combined = (article_title + " " + article_text).lower()
+    combined = f"{article_title} {article_text}".lower()
     for verdict, keywords in VERDICT_KEYWORDS.items():
-        if any(kw in combined for kw in keywords):
+        if any(keyword in combined for keyword in keywords):
             return verdict
     return "unverified"
 
 
 def _extract_claim_words(claim: str) -> List[str]:
-    """Extract meaningful words (remove stopwords manually)."""
-    STOPWORDS = {
-        "a","an","the","is","are","was","were","be","been","being","have","has","had",
-        "do","does","did","will","would","could","should","may","might","shall",
-        "to","of","in","for","on","with","at","by","from","as","into","that","this",
-        "it","its","and","or","not","no","but","so","yet","both","either","whether",
-        "there","their","they","he","she","we","i","you","what","who","how","when","where",
+    stopwords = {
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+        "do", "does", "did", "will", "would", "could", "should", "may", "might", "shall",
+        "to", "of", "in", "for", "on", "with", "at", "by", "from", "as", "into", "that", "this",
+        "it", "its", "and", "or", "not", "no", "but", "so", "yet", "both", "either", "whether",
+        "there", "their", "they", "he", "she", "we", "i", "you", "what", "who", "how", "when", "where",
     }
-    words = re.findall(r"\b[a-zA-Z]{3,}\b", claim.lower())
-    return [w for w in words if w not in STOPWORDS]
+    return [word for word in re.findall(r"\b[a-zA-Z]{3,}\b", claim.lower()) if word not in stopwords]
+
+
+def _discover_reviews(claim: str, claim_words: List[str], min_score: float) -> List[dict]:
+    domain_clause = " OR ".join(f"site:{domain}" for domain in FACTCHECK_SOURCES)
+    query = f"({claim}) ({domain_clause})"
+    try:
+        results = discover(
+            query,
+            categories=("general", "news"),
+            limit=_bounded_int("TL_FACTCHECK_DISCOVERY_RESULTS", 60, 10, 120),
+        )
+    except Exception as exc:
+        logger.warning("Fact-check discovery through SearchGrid failed: %s", exc)
+        return []
+
+    matches: List[dict] = []
+    for result in results:
+        domain = result.get("domain", "")
+        publisher = _source_for_domain(domain)
+        if not publisher:
+            continue
+        title = result.get("title", "")
+        snippet = result.get("snippet", "")
+        score = _keyword_match_score(claim_words, f"{title} {snippet}".lower())
+        if score < min_score:
+            continue
+        matches.append({
+            **publisher,
+            "title": title,
+            "summary": snippet,
+            "url": result.get("url", ""),
+            "engines": result.get("engines", []),
+            "match_score": score,
+            "verdict": _detect_verdict(snippet, title),
+        })
+    return matches
 
 
 def scan_factcheck_feeds(claims: List[str], min_score: float = 0.3) -> List[FreeFactCheckResult]:
-    """
-    Main entry point.
-    Scans all 10 RSS feeds for each claim in parallel.
-    Returns a FreeFactCheckResult per claim.
-    """
-    # 1) Fetch all feeds in parallel
-    all_articles: List[dict] = []
-    with ThreadPoolExecutor(max_workers=10) as ex:
-        futures = {ex.submit(_fetch_feed, f): f for f in FACTCHECK_FEEDS}
-        for future in as_completed(futures):
-            all_articles.extend(future.result())
-
-    logger.info("  📰 Loaded %d total articles from %d fact-check RSS feeds",
-                len(all_articles), len(FACTCHECK_FEEDS))
-
-    results = []
+    """Discover prior fact-checks through SearchGrid and score their evidence."""
+    results: List[FreeFactCheckResult] = []
     for claim in claims:
         claim_words = _extract_claim_words(claim)
         if not claim_words:
             results.append(FreeFactCheckResult(claim_query=claim))
             continue
 
-        scored: List[dict] = []
-        for article in all_articles:
-            score = _keyword_match_score(claim_words, article["text"])
-            if score >= min_score:
-                verdict = _detect_verdict(article["text"], article["title"])
-                scored.append({**article, "match_score": score, "verdict": verdict})
+        matches = _discover_reviews(claim, claim_words, min_score)
+        matches.sort(key=lambda item: item["match_score"], reverse=True)
+        top_matches = matches[:10]
 
-        # Sort by match score desc
-        scored.sort(key=lambda x: x["match_score"], reverse=True)
-        top = scored[:10]
-
-        # Determine dominant verdict
-        if top:
-            verdict_counts: dict = {}
-            for m in top:
-                v = m["verdict"]
-                verdict_counts[v] = verdict_counts.get(v, 0) + m["match_score"]
-            dominant = max(verdict_counts, key=verdict_counts.get)
-            best_score = scored[0]["match_score"] if scored else 0.0
-            confidence = min(1.0, best_score * 1.2)
+        if top_matches:
+            weighted_verdicts: dict[str, float] = {}
+            for match in top_matches:
+                verdict = match["verdict"]
+                weighted_verdicts[verdict] = weighted_verdicts.get(verdict, 0.0) + match["match_score"]
+            dominant = max(weighted_verdicts, key=weighted_verdicts.get)
+            confidence = min(1.0, top_matches[0]["match_score"] * 1.2)
         else:
             dominant, confidence = "unverified", 0.0
 
         results.append(FreeFactCheckResult(
             claim_query=claim,
-            matches=top,
+            matches=top_matches,
             dominant_verdict=dominant,
             confidence=round(confidence, 3),
-            has_match=len(top) > 0,
+            has_match=bool(top_matches),
         ))
-        logger.info("  ✓ Claim '%s...' → %d matches, verdict: %s (conf: %.0f%%)",
-                    claim[:50], len(top), dominant, confidence * 100)
-
+        logger.info(
+            "  ✓ SearchGrid fact-check lookup for %r → %d matches, verdict: %s",
+            claim[:50], len(top_matches), dominant,
+        )
     return results

@@ -233,104 +233,107 @@ async def run_cross_reference_agent(
     client = get_nvidia_client()
     import asyncio
     
+    semaphore = asyncio.Semaphore(10)
+
     async def analyze_single_doc(idx, doc):
-        content = doc.get("content", "")
-        if not content or len(content) < 50:
-            return None
-        
-        # Extract best quotes from this document
-        quotes = _extract_best_quotes(claim, content, max_quotes=2)
-        if not quotes:
-            return {"type": "skip", "doc": doc}
-        
-        analyzed = False
-        evidence = None
-        event = None
-        
-        if client:
-            try:
-                snippet = "\n".join([q[0] for q in quotes])
-                system_prompt = (
-                    "You are an expert fact-checking stance detector. Your job is to determine whether a given text snippet "
-                    "SUPPORTS, CONTRADICTS, or is IRRELEVANT to a claim.\n"
-                    "You must output ONLY a valid JSON object with the following keys:\n"
-                    "  - 'stance': 'SUPPORTS', 'CONTRADICTS', or 'IRRELEVANT'\n"
-                    "  - 'confidence': a float between 0.0 and 1.0 representing your confidence in this classification\n"
-                    "  - 'reason': a short, one-sentence explanation of why the text supports, contradicts, or is irrelevant to the claim.\n"
-                    "  - 'best_quote': the exact phrase or sentence from the text snippet that best demonstrates this stance (or empty string if irrelevant).\n"
-                    "Return ONLY the raw JSON object. Do not wrap it in markdown code blocks."
-                )
-                user_prompt = (
-                    f"Claim: '{claim}'\n"
-                    f"Text snippet from source:\n\"\"\"\n{snippet}\n\"\"\""
-                )
-                
-                # Make the blocking API call concurrent via a thread pool
-                completion = await asyncio.to_thread(
-                    client.chat.completions.create,
-                    model=DEFAULT_MODEL,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt}
-                    ],
-                    temperature=0.1,
-                    max_tokens=400
-                )
-                response_text = completion.choices[0].message.content.strip()
-                if response_text.startswith("```"):
-                    response_text = response_text.split("\n", 1)[1] if "\n" in response_text else response_text[3:]
-                if response_text.endswith("```"):
-                    response_text = response_text[:-3]
-                response_text = response_text.strip()
-                
-                import json
-                parsed = json.loads(response_text)
-                
-                stance = parsed.get("stance", "IRRELEVANT")
-                confidence = parsed.get("confidence", 0.5)
-                reason = parsed.get("reason", "NIM analysis")
-                best_quote = parsed.get("best_quote", "")
-                
-                if not best_quote and quotes:
-                    best_quote = quotes[0][0]
-                
-                quote_score = quotes[0][1]
-                sentiment = TextBlob(best_quote).sentiment.polarity
-                
-                evidence = {
-                    "source_name": doc.get("title") or doc.get("domain", ""),
-                    "source_url": doc.get("url", ""),
-                    "domain": doc.get("domain", ""),
-                    "domain_authority": doc.get("authority", 0.4),
-                    "quality_score": doc.get("quality_score", 0.5),
-                    "bm25_score": round(doc.get("_rank_score", 0), 2),
-                    "tfidf_similarity": round(quote_score, 3),
-                    "relevant_quote": best_quote,
-                    "supports_claim": stance == "SUPPORTS",
-                    "contradicts_claim": stance == "CONTRADICTS",
-                    "is_irrelevant": stance == "IRRELEVANT",
-                    "stance": stance,
-                    "stance_confidence": round(confidence, 2),
-                    "stance_reason": reason,
-                    "sentiment": round(sentiment, 2),
-                }
-                
-                event = {
-                    "type": "evidence_analyzed",
-                    "source": doc.get("domain", ""),
-                    "url": doc.get("url", ""),
-                    "quote": best_quote[:200],
-                    "stance": stance,
-                    "similarity": round(quote_score, 2),
-                    "confidence": round(confidence, 2),
-                    "reason": reason,
-                    "authority": doc.get("authority", 0.4),
-                }
-                analyzed = True
-            except Exception as e:
-                logger.error("⚖️ CrossRefAgent: Nvidia NIM failed on document, falling back to algorithmic. Error: %s", e)
-                analyzed = False
-        
+        async with semaphore:
+            content = doc.get("content", "")
+            if not content or len(content) < 50:
+                return None
+
+            # Extract best quotes from this document
+            quotes = _extract_best_quotes(claim, content, max_quotes=2)
+            if not quotes:
+                return {"type": "skip", "doc": doc}
+
+            analyzed = False
+            evidence = None
+            event = None
+
+            if client:
+                try:
+                    snippet = "\n".join([q[0] for q in quotes])
+                    system_prompt = (
+                        "You are an expert fact-checking stance detector. Your job is to determine whether a given text snippet "
+                        "SUPPORTS, CONTRADICTS, or is IRRELEVANT to a claim.\n"
+                        "You must output ONLY a valid JSON object with the following keys:\n"
+                        "  - 'stance': 'SUPPORTS', 'CONTRADICTS', or 'IRRELEVANT'\n"
+                        "  - 'confidence': a float between 0.0 and 1.0 representing your confidence in this classification\n"
+                        "  - 'reason': a short, one-sentence explanation of why the text supports, contradicts, or is irrelevant to the claim.\n"
+                        "  - 'best_quote': the exact phrase or sentence from the text snippet that best demonstrates this stance (or empty string if irrelevant).\n"
+                        "Return ONLY the raw JSON object. Do not wrap it in markdown code blocks."
+                    )
+                    user_prompt = (
+                        f"Claim: '{claim}'\n"
+                        f"Text snippet from source:\n\"\"\"\n{snippet}\n\"\"\""
+                    )
+
+                    # Make the blocking API call concurrent via a thread pool
+                    completion = await asyncio.to_thread(
+                        client.chat.completions.create,
+                        model=DEFAULT_MODEL,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt}
+                        ],
+                        temperature=0.1,
+                        max_tokens=400
+                    )
+                    response_text = completion.choices[0].message.content.strip()
+                    if response_text.startswith("```"):
+                        response_text = response_text.split("\n", 1)[1] if "\n" in response_text else response_text[3:]
+                    if response_text.endswith("```"):
+                        response_text = response_text[:-3]
+                    response_text = response_text.strip()
+
+                    import json
+                    parsed = json.loads(response_text)
+
+                    stance = parsed.get("stance", "IRRELEVANT")
+                    confidence = parsed.get("confidence", 0.5)
+                    reason = parsed.get("reason", "NIM analysis")
+                    best_quote = parsed.get("best_quote", "")
+
+                    if not best_quote and quotes:
+                        best_quote = quotes[0][0]
+
+                    quote_score = quotes[0][1]
+                    sentiment = TextBlob(best_quote).sentiment.polarity
+
+                    evidence = {
+                        "source_name": doc.get("title") or doc.get("domain", ""),
+                        "source_url": doc.get("url", ""),
+                        "domain": doc.get("domain", ""),
+                        "domain_authority": doc.get("authority", 0.4),
+                        "quality_score": doc.get("quality_score", 0.5),
+                        "bm25_score": round(doc.get("_rank_score", 0), 2),
+                        "tfidf_similarity": round(quote_score, 3),
+                        "relevant_quote": best_quote,
+                        "supports_claim": stance == "SUPPORTS",
+                        "contradicts_claim": stance == "CONTRADICTS",
+                        "is_irrelevant": stance == "IRRELEVANT",
+                        "stance": stance,
+                        "stance_confidence": round(confidence, 2),
+                        "stance_reason": reason,
+                        "sentiment": round(sentiment, 2),
+                    }
+
+                    event = {
+                        "type": "evidence_analyzed",
+                        "source": doc.get("domain", ""),
+                        "url": doc.get("url", ""),
+                        "quote": best_quote[:200],
+                        "stance": stance,
+                        "similarity": round(quote_score, 2),
+                        "confidence": round(confidence, 2),
+                        "reason": reason,
+                        "authority": doc.get("authority", 0.4),
+                    }
+                    analyzed = True
+                except Exception as e:
+                    logger.error("⚖️ CrossRefAgent: Nvidia NIM failed on document, falling back to algorithmic. Error: %s", e)
+                    analyzed = False
+
         if not analyzed:
             # Algorithmic mode fallback
             best_evidence = None
@@ -388,10 +391,10 @@ async def run_cross_reference_agent(
 
     # Queue all document analyses in parallel
     tasks = [analyze_single_doc(idx, doc) for idx, doc in enumerate(documents)]
-    results = await asyncio.gather(*tasks)
     
     processed_count = 0
-    for res in results:
+    for coro in asyncio.as_completed(tasks):
+        res = await coro
         if not res:
             continue
         
@@ -429,8 +432,8 @@ async def run_cross_reference_agent(
         reverse=True
     )
     
-    # Keep top 15 most useful pieces
-    evidence_chain = evidence_chain[:15]
+    # Keep top 30 most useful pieces
+    evidence_chain = evidence_chain[:30]
     
     logger.info("⚖️ CrossRefAgent: Complete. %d supports, %d contradicts, %d irrelevant",
                 stats["supports"], stats["contradicts"], stats["irrelevant"])

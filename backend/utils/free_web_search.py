@@ -1,30 +1,36 @@
-"""
-Free Web Search — replaces Tavily API
-======================================
-Uses DuckDuckGo (no key) + Jina AI Reader (no key, free tier)
-to verify claims via live web search + content extraction.
+"""Evidence discovery through TruthLens SearchGrid (SearXNG).
+
+SearchGrid is the only web-discovery provider in TruthLens.  It keeps search
+provider selection, safe-search policy, result provenance, and query logging
+inside the private SearXNG deployment rather than scattering them across
+third-party search SDKs.
 """
 
 import requests
 import re
 import logging
-import time
+import os
 from dataclasses import dataclass, field
 from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote_plus
+from urllib.parse import urlsplit
 
 logger = logging.getLogger("TruthLensAI")
 
 # ── Config ────────────────────────────────────────────────────────────
-JINA_READER_URL  = "https://r.jina.ai/"
-JINA_SEARCH_URL  = "https://s.jina.ai/"
 MAX_CONTENT_CHARS = 3000  # chars to keep per source
 REQUEST_TIMEOUT   = 10    # seconds
 HEADERS = {
     "User-Agent": "TruthLensAI-Research/1.0 (educational fact-checking tool)",
     "Accept": "text/plain, text/html, */*",
 }
+
+
+def _bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        return max(minimum, min(int(os.getenv(name, str(default))), maximum))
+    except ValueError:
+        return default
 
 
 @dataclass
@@ -34,77 +40,47 @@ class FreeWebSearchResult:
     sources: List[dict] = field(default_factory=list)
     evidence_quotes: List[str] = field(default_factory=list)
     claim_supported: Optional[bool] = None
-    search_engine: str = "DuckDuckGo+Jina"
+    search_engine: str = "SearchGrid (SearXNG)"
 
     def to_dict(self) -> dict:
         return {
             "query":          self.query,
             "answer":         self.answer,
-            "sources":        self.sources[:5],
-            "evidence_quotes": self.evidence_quotes[:3],
+            "sources":        self.sources[:12],
+            "evidence_quotes": self.evidence_quotes[:6],
             "claim_supported": self.claim_supported,
             "search_engine":  self.search_engine,
         }
 
 
-# ── DuckDuckGo Search ─────────────────────────────────────────────────
-def _ddg_search(query: str, max_results: int = 8) -> List[dict]:
-    """Search DuckDuckGo — no API key needed."""
+# ── SearchGrid / SearXNG ──────────────────────────────────────────────
+def _searchgrid_search(query: str, max_results: int = 8) -> List[dict]:
+    """Search the locally hosted SearXNG service through the TruthLens adapter."""
     try:
-        from duckduckgo_search import DDGS
-        results = []
-        with DDGS() as ddgs:
-            for r in ddgs.text(query, max_results=max_results, safesearch="off"):
-                results.append({
-                    "title":  r.get("title", ""),
-                    "url":    r.get("href", ""),
-                    "snippet": r.get("body", ""),
-                })
-        return results
-    except Exception as e:
-        logger.debug("  DDG search error: %s", e)
+        from utils.searchgrid import discover
+        return discover(query, categories=("general", "news"), limit=max_results)
+    except Exception as exc:
+        logger.debug("  SearchGrid discovery error: %s", exc)
         return []
 
 
-# ── Jina AI Search (fallback / supplement) ────────────────────────────
-def _jina_search(query: str) -> List[dict]:
-    """Search via Jina AI — no key, 20 req/min free tier."""
-    try:
-        encoded = quote_plus(query)
-        resp = requests.get(
-            f"{JINA_SEARCH_URL}{encoded}",
-            headers=HEADERS,
-            timeout=REQUEST_TIMEOUT
-        )
-        if resp.status_code == 200:
-            # Jina returns plain text/markdown with source blocks
-            text = resp.text
-            # Extract URLs from response
-            urls = re.findall(r"https?://[^\s\)\"'<>]+", text)
-            return [{"url": u, "title": "", "snippet": ""} for u in urls[:5]]
-    except Exception as e:
-        logger.debug("  Jina search error: %s", e)
-    return []
-
-
-# ── Jina AI Reader ────────────────────────────────────────────────────
-def _jina_read_url(url: str) -> str:
-    """
-    Fetch clean Markdown content from any URL via Jina Reader.
-    No API key required. Falls back gracefully.
-    """
+# ── Direct evidence retrieval (not discovery) ─────────────────────────
+def _read_source_url(url: str) -> str:
+    """Extract article text from a SearchGrid-discovered source URL."""
     try:
         resp = requests.get(
-            f"{JINA_READER_URL}{url}",
+            url,
             headers=HEADERS,
-            timeout=REQUEST_TIMEOUT
+            timeout=REQUEST_TIMEOUT,
+            allow_redirects=False,
         )
-        if resp.status_code == 200:
-            text = resp.text.strip()
-            # Trim to max chars
-            return text[:MAX_CONTENT_CHARS]
+        content_type = resp.headers.get("content-type", "").lower()
+        if resp.status_code == 200 and ("html" in content_type or "text/" in content_type):
+            import trafilatura
+            text = trafilatura.extract(resp.text, include_comments=False, include_tables=True) or ""
+            return text.strip()[:MAX_CONTENT_CHARS]
     except Exception as e:
-        logger.debug("  Jina reader error for %s: %s", url[:60], e)
+        logger.debug("  Source retrieval error for %s: %s", url[:60], e)
     return ""
 
 
@@ -161,8 +137,11 @@ def _detect_support(text: str, claim_words: List[str]) -> Optional[bool]:
 # ── Main Entry Point ──────────────────────────────────────────────────
 def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
     """
-    Verify a list of claims using free DuckDuckGo + Jina AI.
-    No API key needed.
+    Verify a list of claims using the private SearchGrid (SearXNG) service.
+
+    When SearchGrid is unavailable, the result deliberately contains no
+    discovered sources.  Falling back to another search provider would make
+    the evidence trail and privacy policy inconsistent.
     """
     results = []
 
@@ -177,18 +156,18 @@ def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
             if w.lower() not in stopwords
         ]
 
-        # 1) Run DuckDuckGo search
-        ddg_results = _ddg_search(claim, max_results=8)
-        time.sleep(0.5)  # be polite
-
-        # 2) Run Jina search as supplement
-        jina_links = _jina_search(claim + " fact check")
-        time.sleep(0.3)
+        # SearchGrid/SearXNG is deliberately the sole discovery boundary. Its
+        # paginated, domain-diverse response is broader than a single-provider
+        # lookup while remaining under one auditable privacy policy.
+        searchgrid_results = _searchgrid_search(
+            claim,
+            max_results=_bounded_int("TL_CLAIM_DISCOVERY_RESULTS", 36, 5, 120),
+        )
 
         # Combine and deduplicate URLs
         seen_urls = set()
         all_sources = []
-        for r in ddg_results + jina_links:
+        for r in searchgrid_results:
             url = r.get("url", "")
             if url and url not in seen_urls:
                 seen_urls.add(url)
@@ -200,23 +179,35 @@ def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
         all_sources = [s for s in all_sources
                        if not any(ex in s.get("url","") for ex in EXCLUDE)]
 
-        # 3) Extract content from top 5 sources in parallel
+        # 4) Extract a bounded, diverse set of SearchGrid-discovered sources
+        # in parallel. This is evidence retrieval, not a second search path.
         def fetch_source(source: dict) -> dict:
             url = source.get("url", "")
             if not url:
                 return source
-            content = _jina_read_url(url)
+            content = _read_source_url(url)
             source["content"] = content
-            source["domain"] = re.sub(r"https?://([^/]+).*", r"\1", url)
+            try:
+                source["domain"] = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+            except ValueError:
+                source["domain"] = ""
             return source
 
-        enriched = []
-        with ThreadPoolExecutor(max_workers=5) as ex:
-            futures = {ex.submit(fetch_source, s): s for s in all_sources[:5]}
+        fetch_limit = _bounded_int("TL_CLAIM_EVIDENCE_FETCH_LIMIT", 12, 1, 32)
+        fetch_workers = _bounded_int("TL_CLAIM_EVIDENCE_FETCH_CONCURRENCY", 8, 1, 24)
+        enriched_by_rank: dict[int, dict] = {}
+        with ThreadPoolExecutor(max_workers=min(fetch_workers, fetch_limit)) as ex:
+            futures = {
+                ex.submit(fetch_source, source): rank
+                for rank, source in enumerate(all_sources[:fetch_limit])
+            }
             for future in as_completed(futures):
-                enriched.append(future.result())
+                enriched_by_rank[futures[future]] = future.result()
+        # Fetches complete out of order; retain SearchGrid's relevance order in
+        # the final evidence record so citations remain reproducible.
+        enriched = [enriched_by_rank[rank] for rank in sorted(enriched_by_rank)]
 
-        # 4) Extract relevant quotes from all content
+        # 5) Extract relevant quotes from all content
         all_quotes = []
         supports_list = []
         for source in enriched:
@@ -227,7 +218,7 @@ def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
             if support is not None:
                 supports_list.append(support)
 
-        # 5) Determine overall support
+        # 6) Determine overall support
         if supports_list:
             support_pct = sum(1 for s in supports_list if s) / len(supports_list)
             if support_pct >= 0.6:
@@ -239,10 +230,10 @@ def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
         else:
             claim_supported = None
 
-        # 6) Build answer summary from top snippet
+        # 7) Build answer summary from the strongest SearchGrid result.
         answer = ""
-        if ddg_results:
-            answer = ddg_results[0].get("snippet", "")[:500]
+        if searchgrid_results:
+            answer = searchgrid_results[0].get("snippet", "")[:500]
 
         # 7) Format sources
         formatted_sources = [
@@ -250,16 +241,20 @@ def free_verify_claims(claims: List[str]) -> List[FreeWebSearchResult]:
                 "title":  s.get("title") or s.get("domain", ""),
                 "url":    s.get("url", ""),
                 "domain": s.get("domain", ""),
+                "engines": s.get("engines", []),
+                "discovery_source": s.get("discovery_source", ""),
+                "published_date": s.get("published_date", ""),
             }
-            for s in enriched[:5]
+            for s in enriched[:fetch_limit]
         ]
 
         result = FreeWebSearchResult(
             query=claim,
             answer=answer,
             sources=formatted_sources,
-            evidence_quotes=list(dict.fromkeys(all_quotes))[:3],
+            evidence_quotes=list(dict.fromkeys(all_quotes))[:6],
             claim_supported=claim_supported,
+            search_engine="SearchGrid (SearXNG)",
         )
         results.append(result)
         logger.info("  ✓ Found %d sources, %d quotes, supported=%s",

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="TruthLens">
+  <defs>
+    <linearGradient id="silver" x2=".75" y2="1">
+      <stop stop-color="#fff"/><stop offset=".42" stop-color="#f3f7ff"/>
+      <stop offset=".7" stop-color="#a2c7ed"/><stop offset="1" stop-color="#ebf6ff"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#silver)"><g transform="rotate(38 24 24)" fill-rule="evenodd">
+    <path d="M24 1C35.5 1 45 6.8 45 14S35.5 27 24 27 3 21.2 3 14 12.5 1 24 1Zm0 5.5c-8.1 0-14.3 3.4-14.3 7.5s6.2 7.5 14.3 7.5S38.3 18 38.3 14 32.1 6.5 24 6.5Z"/>
+    <path d="M3.1 21.9c4.2 5 12 7.9 20.9 7.9s16.7-2.9 20.9-7.9Q45 23 45 24C45 31 35.5 37 24 37S3 31 3 24q0-1 .1-2.1Z"/>
+    <path d="M3.6 32.4c4.5 4.7 12 7.4 20.4 7.4s15.9-2.7 20.4-7.4C44.4 40.6 35.6 47 24 47S3.6 40.6 3.6 32.4Z"/>
+  </g></g>
+</svg>

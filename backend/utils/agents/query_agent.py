@@ -188,7 +188,9 @@ async def run_query_agent(
             if previous_queries:
                 user_prompt += f"Previously used queries (do not repeat): {previous_queries}\n"
             
-            completion = client.chat.completions.create(
+            import asyncio
+            completion = await asyncio.to_thread(
+                client.chat.completions.create,
                 model=DEFAULT_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt},

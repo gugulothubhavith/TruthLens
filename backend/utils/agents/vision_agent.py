@@ -278,6 +278,17 @@ def extract_image_urls(html: str, base_url: str = "") -> List[str]:
     return result[:10]  # Max 10 images per page
 
 
+async def run_vision_agent(documents):
+    """
+    Analyze charts/graphs/images found in scraped documents.
+
+    Primary path: NVIDIA NIM vision model (meta/llama-3.2-90b-vision-instruct).
+    Fallback: local OpenCV chart detection + Tesseract OCR.
+    Returns a list of chart-analysis dicts (may be empty).
+
+    NOTE: previously this body was accidentally indented inside
+    extract_image_urls() after its return, so it never ran. Fixed (plan §1.4#1).
+    """
     from utils.agents.llm_utils import get_nvidia_client
     client = get_nvidia_client()
     
@@ -328,7 +339,9 @@ def extract_image_urls(html: str, base_url: str = "") -> List[str]:
                     
                     user_prompt = f"Article Text:\n\"\"\"\n{content[:4000]}\n\"\"\""
                     
-                    completion = client.chat.completions.create(
+                    import asyncio
+                    completion = await asyncio.to_thread(
+                        client.chat.completions.create,
                         model="meta/llama-3.2-90b-vision-instruct",
                         messages=[
                             {"role": "system", "content": system_prompt},

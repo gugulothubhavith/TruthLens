@@ -1,0 +1,76 @@
+﻿services:
+  workspace-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: truthlens
+      POSTGRES_USER: truthlens
+      POSTGRES_PASSWORD: ${TL_WORKSPACE_DB_PASSWORD:?Set TL_WORKSPACE_DB_PASSWORD}
+    volumes:
+      - workspace-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U truthlens -d truthlens"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  workspace:
+    build:
+      context: .
+      dockerfile: Dockerfile.workspace
+    image: truthlens-workspace:local
+    restart: unless-stopped
+    depends_on:
+      workspace-db:
+        condition: service_healthy
+      searchgrid:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${TL_WORKSPACE_PORT:-8000}:8000"
+    environment: &workspace-environment
+      TL_WORKSPACE_DATABASE_URL: ${TL_WORKSPACE_INTERNAL_DATABASE_URL:?Set TL_WORKSPACE_INTERNAL_DATABASE_URL}
+      TL_WORKSPACE_ORIGIN: ${TL_WORKSPACE_ORIGIN:-http://127.0.0.1:8000}
+      TL_WORKSPACE_EMBEDDED_WORKER: "0"
+      TL_LEGACY_LOCAL_API: "0"
+      TL_SEARCHGRID_URL: http://searchgrid:8080
+      TL_SEARCHGRID_ENABLED: "true"
+      TL_WORKSPACE_SMTP_HOST: ${TL_WORKSPACE_SMTP_HOST:-}
+      TL_WORKSPACE_SMTP_PORT: ${TL_WORKSPACE_SMTP_PORT:-587}
+      TL_WORKSPACE_SMTP_FROM: ${TL_WORKSPACE_SMTP_FROM:-}
+      TL_WORKSPACE_SMTP_USER: ${TL_WORKSPACE_SMTP_USER:-}
+      TL_WORKSPACE_SMTP_PASSWORD: ${TL_WORKSPACE_SMTP_PASSWORD:-}
+      TL_WORKSPACE_SMTP_MODE: ${TL_WORKSPACE_SMTP_MODE:-starttls}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_BASE_URL: ${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      TL_MODEL_GENERAL: ${TL_MODEL_GENERAL:-nvidia/nemotron-3.5-lightning-30b-a3b}
+      TL_MODEL_VISION: ${TL_MODEL_VISION:-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning}
+      TL_SEARCHGRID_TIMEOUT: ${TL_SEARCHGRID_TIMEOUT:-12}
+      TL_SEARCHGRID_CASE_ENGINES: ${TL_SEARCHGRID_CASE_ENGINES-bing,mwmbl}
+      TL_SEARCHGRID_CASE_RESEARCH_ENGINES: ${TL_SEARCHGRID_CASE_RESEARCH_ENGINES-bing,mwmbl,openalex}
+      TL_CASE_RESEARCH_SECONDS: ${TL_CASE_RESEARCH_SECONDS:-45}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=3).close()"]
+      interval: 7s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  workspace-worker:
+    image: truthlens-workspace:local
+    restart: unless-stopped
+    command: ["python", "-m", "workspace.worker"]
+    environment: *workspace-environment
+    healthcheck:
+      test: ["CMD", "python", "-m", "workspace.worker", "--health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 15s
+    depends_on:
+      workspace:
+        condition: service_started
+      workspace-db:
+        condition: service_healthy
+
+volumes:
+  workspace-data:

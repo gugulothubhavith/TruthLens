@@ -1,0 +1,21 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TruthLens Workspace</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<h1>TruthLens Workspace</h1>
+<p>Right-click selected text to open an investigation in a signed-in case.</p>
+<form>
+<label for="origin">Workspace address</label>
+<input id="origin" type="url" required placeholder="https://truthlens.example">
+<button type="submit">Save address</button>
+<button type="button" id="open">Open workspace</button>
+<p id="status" role="status"></p>
+</form>
+<script src="popup.js"></script>
+</body>
+</html>

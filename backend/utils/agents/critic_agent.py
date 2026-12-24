@@ -261,13 +261,15 @@ async def run_critic_agent(
                 f"Gathered Evidence:\n{evidence_text}\n"
             )
             
-            completion = client.chat.completions.create(
+            import asyncio
+            completion = await asyncio.to_thread(
+                client.chat.completions.create,
                 model=DEFAULT_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
                 ],
-                temperature=0.1,
+                temperature=0.2,
                 max_tokens=800
             )
             response_text = completion.choices[0].message.content.strip()

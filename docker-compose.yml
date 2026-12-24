@@ -1,0 +1,62 @@
+services:
+  searchgrid:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    user: searxng
+    restart: unless-stopped
+    depends_on:
+      searchgrid-cache:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${TL_SEARCHGRID_PORT:-8081}:8080"
+    environment:
+      SEARXNG_SECRET: ${TL_SEARCHGRID_SECRET:?Set TL_SEARCHGRID_SECRET in .env}
+      SEARXNG_BASE_URL: ${TL_SEARCHGRID_PUBLIC_URL:-http://localhost:8081/}
+      SEARXNG_PORT: "8080"
+      SEARXNG_VALKEY_URL: valkey://searchgrid-cache:6379/0
+      GRANIAN_WORKERS: ${TL_SEARCHGRID_WORKERS:-2}
+      GRANIAN_BLOCKING_THREADS: ${TL_SEARCHGRID_BLOCKING_THREADS:-24}
+    volumes:
+      - ./services/searchgrid/settings.yml:/etc/searxng/settings.yml:ro
+      - searchgrid_data:/var/cache/searxng
+    healthcheck:
+      test: ["CMD", "/usr/local/searxng/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  searchgrid-cache:
+    image: valkey/valkey:9-alpine
+    user: valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--appendonly", "yes", "--loglevel", "warning"]
+    volumes:
+      - searchgrid_cache:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  neo4j:
+    image: neo4j:5-community
+    ports:
+      - "7474:7474" # HTTP port for Neo4j Browser
+      - "7687:7687" # Bolt port
+    environment:
+      - NEO4J_AUTH=${NEO4J_AUTH:-neo4j/password}
+    volumes:
+      - neo4j_data:/data
+
+volumes:
+  searchgrid_data:
+  searchgrid_cache:
+  neo4j_data:

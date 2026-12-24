@@ -18,11 +18,9 @@ Features:
 """
 
 import re
-import math
 import logging
 from dataclasses import dataclass, field
 from typing import Optional
-from collections import Counter
 
 logger = logging.getLogger(__name__)
 

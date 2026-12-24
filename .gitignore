@@ -1,30 +1,125 @@
-# Environment variables
+# Environment variables & secrets (keep *.env.example templates tracked)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.local
+*.token
+.netrc
+secrets.*
+*secret*.json
+*credentials*.json
+service-account*.json
+client_secret*.json
+token.json
 
-# Local history and runtime data
+# Presentations & pitch decks (kept locally, excluded from source repo)
+*.pptx
+*.ppt
+*.keynote
+
+# Local history, ledgers, graph snapshots, and generated runtime data
 backend/analysis_history.json
+backend/provenance_ledger.jsonl
+backend/knowledge_graph.json
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/*.db-journal
+backend/*.sqlite
+backend/*.sqlite3
+backend/*.sqlite3-wal
+backend/*.sqlite3-shm
+backend/*.sqlite3-journal
+backend/chroma_db/
+chroma_db/
+frontend/ela_images/
+
+# Local scratch & ad-hoc manual debug scripts / leftover template configs
+backend/scratch/
+backend/test_sse.py
+backend/test_stream.py
+/scripts/assets/
+
+# Nested upstream clone metadata (Windows checkout cannot materialize *:socket files).
+# Keep third_party/searxng-source/ tracked per third_party/SEARXNG_UPSTREAM.md.
+third_party/searxng/
 
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
+.Python
 *.egg-info/
 dist/
 build/
 *.egg
+*.whl
+pip-wheel-metadata/
 
-# Virtual environment
+# Testing & coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Virtual environments
 venv/
 .venv/
 env/
+ENV/
+backend/venv/
+
+# Node / Playwright / Vitest artifacts
+node_modules/
+playwright-report/
+test-results/
+coverage/
+
+# Logs & temporary files
+*.log
+logs/
+*.tmp
+*.bak
+*.orig
+*.swp
+*.swo
+*~
+
+# Docker local overrides
+docker-compose.override.yml
+
+# Local AI / editor tooling configs (kept locally, excluded from open-source repo)
+/.codegraph/
+/.mcp.json
+/opencode.jsonc
+/AGENTS.md
+/.kombai/
+/.claude/
+/.cursor/
 
 # IDE
 .vscode/
 .idea/
-*.swp
-*.swo
+*.sublime-project
+*.sublime-workspace
 
-# OS
+# OS metadata
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db
+desktop.ini

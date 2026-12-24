@@ -1,0 +1,9 @@
+:root { color-scheme: dark; font: 14px/1.5 system-ui; color: #f7f8fc; background: #000; }
+body { width: 300px; margin: 0; padding: 20px; }
+h1 { margin: 0; font-size: 21px; letter-spacing: -.03em; }
+p { color: #bfc5cf; }
+form { display: grid; gap: 8px; }
+input, button { font: inherit; color: inherit; min-height: 44px; box-sizing: border-box; padding: 8px 12px; border: 1px solid #ffffff2b; border-radius: 13px; background: #101113; }
+button { cursor: pointer; font-weight: 600; background: linear-gradient(160deg,#ffffff1f,#ffffff0b); border-top-color: #ffffff47; }
+button[type=submit] { background: linear-gradient(176deg,#fff,#e5e9ef); color: #090b0e; }
+:focus-visible { outline: 2px solid #98c9ff; outline-offset: 3px; }

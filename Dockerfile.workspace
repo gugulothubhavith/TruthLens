@@ -1,0 +1,23 @@
+﻿FROM node:24-alpine AS frontend
+WORKDIR /build
+COPY frontend/package.json frontend/package-lock.json frontend/tsconfig.json ./
+RUN npm ci --ignore-scripts --no-audit
+COPY frontend/src ./src
+RUN npm run build
+
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /srv/truthlens
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 truthlens
+COPY backend/requirements-workspace.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+COPY backend ./backend
+COPY frontend ./frontend
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+COPY --from=frontend /build/js/app ./frontend/js/app
+USER truthlens
+WORKDIR /srv/truthlens/backend
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,4 @@
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/gugulothubhavith/TruthLens/security/policy
+    about: Follow the private reporting instructions for security issues.

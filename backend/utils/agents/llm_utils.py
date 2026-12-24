@@ -16,7 +16,9 @@ def get_nvidia_client():
     try:
         return OpenAI(
             base_url="https://integrate.api.nvidia.com/v1",
-            api_key=api_key
+            api_key=api_key,
+            timeout=15.0,
+            max_retries=2
         )
     except Exception as e:
         logger.error("Failed to initialize OpenAI client for Nvidia NIM: %s", e)

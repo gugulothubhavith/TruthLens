@@ -1,0 +1,118 @@
+# TruthLens SearchGrid
+#
+# This is a deployment configuration for the upstream SearXNG service.  It is
+# deliberately maintained outside `third_party/searxng-source` so upgrades can
+# be applied without carrying a fork of the SearXNG codebase.
+#
+# The service is private by default: Docker exposes it only on 127.0.0.1 and
+# TruthLens calls its JSON API through the SearchGrid adapter.
+
+use_default_settings:
+  engines:
+    keep_only:
+      # General and news discovery
+      - duckduckgo
+      - duckduckgo news
+      - bing
+      - bing news
+      - google news
+      - startpage
+      - startpage news
+      - reuters
+      - qwant
+      - qwant news
+      - mwmbl
+      - yep
+      - searchmysite
+      - tagesschau
+
+      # Research-grade evidence discovery
+      - arxiv
+      - crossref
+      - openalex
+      - pubmed
+      - semantic scholar
+
+      # Visual and audiovisual leads for media-forensics workflows
+      - bing images
+      - openverse
+      - bing videos
+
+      # Public discussion / provenance leads
+      - hackernews
+      # Lemmy posts and comments share this upstream engine's network.
+      - lemmy communities
+      - lemmy posts
+      - lemmy comments
+      - mastodon users
+      - mastodon hashtags
+
+# Upstream defaults deliberately disable several useful engines. Re-enable only
+# the reviewed engines above; SearXNG handles per-engine errors and temporary
+# suspensions when an upstream source rate-limits a request.
+engines:
+  - name: bing
+    disabled: false
+  - name: qwant
+    disabled: false
+  - name: qwant news
+    disabled: false
+  - name: mwmbl
+    disabled: false
+  - name: yep
+    disabled: false
+  - name: searchmysite
+    disabled: false
+  - name: tagesschau
+    disabled: false
+  - name: crossref
+    disabled: false
+  - name: openalex
+    disabled: false
+  - name: hackernews
+    disabled: false
+
+general:
+  instance_name: "TruthLens SearchGrid"
+  enable_metrics: true
+
+server:
+  # Set by the SEARXNG_SECRET environment variable in Docker Compose.
+  secret_key: "replace-through-SEARXNG_SECRET"
+  bind_address: "0.0.0.0"
+  port: 8080
+  # This sidecar serves the workspace API on loopback and its private Docker network.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+  default_http_headers:
+    X-Content-Type-Options: "nosniff"
+    X-Download-Options: "noopen"
+    X-Robots-Tag: "noindex, nofollow"
+    Referrer-Policy: "no-referrer"
+    Permissions-Policy: "geolocation=(), microphone=(), camera=()"
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  default_lang: "en"
+  # The workspace follows engine pagination while it produces new evidence.
+  max_page: 0
+  formats:
+    - html
+    - json
+
+outgoing:
+  # Bound upstream latency and connection fan-out for predictable research jobs.
+  request_timeout: 6.0
+  max_request_timeout: 9.0
+  max_redirects: 3
+  pool_connections: 150
+  pool_maxsize: 40
+  keepalive_expiry: 20.0
+  enable_http2: true
+  useragent_suffix: "TruthLens-SearchGrid/1.0"
+
+valkey:
+  url: "valkey://searchgrid-cache:6379/0"

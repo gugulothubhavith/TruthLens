@@ -1,22 +1,23 @@
 """
-BrowserAgent — Playwright Headless Browser Scraper (NEW)
+BrowserAgent — Playwright Headless Browser Scraper
 ==========================================================
 A Playwright-based scraper for JavaScript-heavy sites that
-standard HTTP scrapers (trafilatura/Jina) can't handle.
+standard HTTP scrapers (trafilatura) can't handle.
 
-Used as a 3rd-tier fallback when content extraction fails:
-  Tier 1: Jina Reader API
-  Tier 2: trafilatura
-  Tier 3: Playwright (this agent)
+Used as a second-tier fallback when content extraction fails:
+  Tier 1: trafilatura
+  Tier 2: Playwright (this agent)
 
 Features:
-  - Launches headless Chromium
+  - Launches headless Chromium via sync_playwright in a thread pool
   - Waits for JavaScript to render
-  - Auto-dismisses cookie banners
-  - Clicks "Read More" / "Show Full Article" buttons
   - Extracts rendered DOM text
 
 Zero API keys. Runs locally.
+
+NOTE: Uses sync_playwright inside run_in_executor to avoid the
+Windows asyncio NotImplementedError with create_subprocess_exec
+inside uvicorn's event loop.
 """
 
 import re
@@ -26,174 +27,128 @@ from typing import Optional
 
 logger = logging.getLogger("TruthLensAI.BrowserAgent")
 
-# Common cookie banner selectors
-COOKIE_SELECTORS = [
-    "button:has-text('Accept')",
-    "button:has-text('Accept All')",
-    "button:has-text('Accept Cookies')",
-    "button:has-text('I Agree')",
-    "button:has-text('OK')",
-    "button:has-text('Got it')",
-    "button:has-text('Consent')",
-    "[id*='cookie'] button",
-    "[class*='cookie'] button",
-    "[id*='consent'] button",
-    "[class*='consent'] button",
-    "[id*='gdpr'] button",
-]
-
-# "Read More" button selectors
-READ_MORE_SELECTORS = [
-    "button:has-text('Read More')",
-    "button:has-text('Show More')",
-    "button:has-text('Continue Reading')",
-    "a:has-text('Read More')",
-    "a:has-text('Continue Reading')",
-    "[class*='read-more']",
-    "[class*='show-more']",
-]
-
-# Elements to remove before extracting text
-NOISE_SELECTORS = [
-    "nav", "header", "footer",
-    "[class*='sidebar']", "[class*='menu']",
-    "[class*='cookie']", "[class*='banner']",
-    "[class*='ad-']", "[class*='advertisement']",
-    "[class*='social']", "[class*='share']",
-    "[class*='comment']", "[class*='related']",
-    "script", "style", "noscript",
+# Resource types to block for faster page loading
+BLOCKED_RESOURCE_TYPES = [
+    "image", "media", "font", "stylesheet",
 ]
 
 
 def _check_playwright() -> bool:
     """Check if Playwright is available."""
     try:
-        from playwright.async_api import async_playwright
+        from playwright.sync_api import sync_playwright
         return True
     except ImportError:
         return False
 
 
-async def extract_with_playwright(url: str, timeout_ms: int = 15000) -> Optional[str]:
+_playwright_checked = None  # None = untested
+
+
+def _sync_extract(url: str, timeout_ms: int = 15000) -> Optional[str]:
     """
-    Extract page content using Playwright headless browser.
-    
-    Args:
-        url: The URL to scrape
-        timeout_ms: Maximum time to wait for page load
-    
-    Returns:
-        Extracted text content, or None if failed
+    Run Playwright synchronously (called from a thread pool).
+    This avoids the Windows asyncio subprocess issue entirely.
     """
-    if not _check_playwright():
-        logger.debug("Playwright not installed. Skipping browser extraction.")
-        return None
+    global _playwright_checked
     
     try:
-        from playwright.async_api import async_playwright
+        from playwright.sync_api import sync_playwright
         
-        async with async_playwright() as p:
-            # Launch headless browser
-            browser = await p.chromium.launch(
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
                 headless=True,
                 args=[
                     "--no-sandbox",
+                    "--disable-setuid-sandbox",
                     "--disable-dev-shm-usage",
                     "--disable-gpu",
-                    "--disable-extensions",
                 ]
             )
-            
-            context = await browser.new_context(
+            context = browser.new_context(
                 user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 viewport={"width": 1280, "height": 720},
+                java_script_enabled=True,
             )
             
-            page = await context.new_page()
-            
             try:
-                # Navigate to URL
-                await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                page = context.new_page()
                 
-                # Wait a bit for JS to render
-                await asyncio.sleep(2)
+                # Block heavy resources to speed up loading
+                def handle_route(route):
+                    if route.request.resource_type in BLOCKED_RESOURCE_TYPES:
+                        route.abort()
+                    else:
+                        route.fallback()
                 
-                # Try to dismiss cookie banners
-                for selector in COOKIE_SELECTORS:
-                    try:
-                        btn = page.locator(selector).first
-                        if await btn.is_visible(timeout=500):
-                            await btn.click(timeout=1000)
-                            await asyncio.sleep(0.5)
-                            break
-                    except Exception:
-                        continue
+                page.route("**/*", handle_route)
                 
-                # Try to click "Read More" buttons
-                for selector in READ_MORE_SELECTORS:
-                    try:
-                        btn = page.locator(selector).first
-                        if await btn.is_visible(timeout=500):
-                            await btn.click(timeout=1000)
-                            await asyncio.sleep(1)
-                            break
-                    except Exception:
-                        continue
+                page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
                 
-                # Remove noise elements
-                for selector in NOISE_SELECTORS:
-                    try:
-                        await page.evaluate(f"""
-                            document.querySelectorAll('{selector}').forEach(el => el.remove());
-                        """)
-                    except Exception:
-                        continue
+                # Wait for content to render
+                page.wait_for_timeout(2000)
                 
-                # Extract text from the main content area
-                # Try common article selectors first
-                article_selectors = [
-                    "article",
-                    "[role='main']",
-                    "main",
-                    ".article-content",
-                    ".post-content",
-                    ".entry-content",
-                    ".story-body",
-                    "#article-body",
-                    ".content",
-                ]
+                # Try to extract article content using smart selectors
+                content = page.evaluate("""() => {
+                    const selectors = [
+                        'article', 'main', '[role="main"]',
+                        '.post-content', '.article-body', '.entry-content',
+                        '.story-body', '#article-body', '.content'
+                    ];
+                    for (const sel of selectors) {
+                        const el = document.querySelector(sel);
+                        if (el && el.innerText.length > 200) return el.innerText;
+                    }
+                    return document.body.innerText;
+                }""")
                 
-                content = ""
-                for selector in article_selectors:
-                    try:
-                        element = page.locator(selector).first
-                        if await element.is_visible(timeout=500):
-                            content = await element.inner_text(timeout=2000)
-                            if len(content) > 200:
-                                break
-                    except Exception:
-                        continue
-                
-                # Fallback: get all body text
-                if len(content) < 200:
-                    try:
-                        content = await page.locator("body").inner_text(timeout=3000)
-                    except Exception:
-                        content = ""
-                
-                # Clean up the text
                 if content:
                     content = re.sub(r'\n{3,}', '\n\n', content)
                     content = re.sub(r'\t+', ' ', content)
                     content = content.strip()
                 
-                logger.info("🌐 BrowserAgent: Extracted %d chars from %s", len(content), url)
-                return content if len(content) > 100 else None
+                _playwright_checked = True
+                logger.info("🌐 BrowserAgent: Extracted %d chars from %s", len(content) if content else 0, url)
+                return content if content and len(content) > 100 else None
                 
             finally:
-                await context.close()
-                await browser.close()
+                context.close()
+                browser.close()
                 
     except Exception as e:
-        logger.debug("Playwright extraction failed for %s: %s", url, e)
+        logger.debug("Playwright sync extraction failed for %s: %s", url, e)
+        _playwright_checked = False
+        return None
+
+
+async def extract_with_playwright(url: str, timeout_ms: int = 15000) -> Optional[str]:
+    """
+    Extract page content using Playwright headless browser.
+
+    Runs in a thread pool to avoid Windows asyncio subprocess issues
+    with uvicorn's event loop (NotImplementedError on create_subprocess_exec).
+
+    Args:
+        url: The URL to scrape
+        timeout_ms: Maximum time to wait for page load
+
+    Returns:
+        Extracted text content, or None if failed
+    """
+    global _playwright_checked
+
+    if not _check_playwright():
+        logger.debug("Playwright not installed. Skipping browser extraction.")
+        return None
+
+    # If we already know Playwright can't launch, skip
+    if _playwright_checked is False:
+        return None
+
+    try:
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(None, _sync_extract, url, timeout_ms)
+        return result
+    except Exception as e:
+        logger.debug("Playwright thread extraction failed for %s: %s", url, e)
         return None
