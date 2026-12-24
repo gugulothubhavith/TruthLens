@@ -404,11 +404,19 @@ def exercise(browser, name, origin, tokens, output):
     expect(selector).to_be_visible()
     assert dialog.locator("#dialog-body").evaluate("node => node.scrollWidth <= node.clientWidth + 1")
     expect(dialog.locator("select")).to_have_count(0)
-    selector.click()
+    # Check the old desktop placement before the next animation frame can update it.
+    safe_on_open = selector.evaluate("""trigger => {
+        trigger.click();
+        const menu = trigger.popoverTargetElement;
+        const bounds = menu.getBoundingClientRect();
+        return menu.matches(":popover-open") && (getComputedStyle(menu).visibility === "hidden" ||
+            (bounds.left >= 0 && bounds.right <= innerWidth));
+    }""")
+    assert safe_on_open, name
     claim_menu = dialog.get_by_role("menu", name="Select claim")
     expect(claim_menu.get_by_role("menuitemradio").first).to_be_visible()
     menu_bounds = claim_menu.bounding_box()
-    assert menu_bounds and menu_bounds["x"] >= 0 and menu_bounds["x"] + menu_bounds["width"] <= 320
+    assert menu_bounds and menu_bounds["x"] >= 0 and menu_bounds["x"] + menu_bounds["width"] <= 320, (name, menu_bounds)
     assert claim_menu.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     page.keyboard.press("Escape")
     expect(selector).to_have_attribute("aria-expanded", "false")

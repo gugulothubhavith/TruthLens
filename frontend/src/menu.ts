@@ -105,6 +105,8 @@ export function menu({ name, choices, selected, compact, caption, wrap }: MenuOp
     trigger.setAttribute("aria-expanded", String(opening));
     listeners?.abort();
     if (!opening) return;
+    // Keep the previous position hidden until the open popover can be measured.
+    list.style.visibility = "hidden";
     query = "";
     listeners = new AbortController();
     const { signal } = listeners;
@@ -120,8 +122,9 @@ export function menu({ name, choices, selected, compact, caption, wrap }: MenuOp
       if (e.target !== list) position();
     }, { signal, capture: true });
     requestAnimationFrame(() => {
-      if (!list.matches(":popover-open")) return;
+      if (signal.aborted || !list.matches(":popover-open")) return;
       position();
+      list.style.removeProperty("visibility");
       if (!list.contains(document.activeElement)) {
         items[start].focus({ preventScroll: true });
         const item = items[start];
