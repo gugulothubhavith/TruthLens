@@ -466,7 +466,13 @@ export function createGlass(target, options = {}) {
       if (entry.decoded) show(entry, seq);
       // While a squish animation requests a new map every frame, show the newest map that has
       // finished decoding (stretched to the current rect) instead of waiting for the latest one.
-      else entry.ready.then(() => !destroyed && show(entry, seq) && schedule());
+      else entry.ready.then(() => {
+        const firstMap = !shown.key;
+        if (destroyed || !show(entry, seq)) return;
+        // Apply the first decoded map without waiting for another frame on an idle page.
+        if (firstMap) flushPending();
+        else schedule();
+      });
     }
     if (flags.clip) {
       const r = Math.min(p.radius, w / 2, h / 2);
@@ -500,6 +506,11 @@ export function createGlass(target, options = {}) {
     else if (!frame) frame = requestAnimationFrame(flush);
   }
 
+  function flushPending() {
+    if (frame) cancelAnimationFrame(frame);
+    flush();
+  }
+
   schedule();
 
   return {
@@ -514,10 +525,7 @@ export function createGlass(target, options = {}) {
       schedule();
     },
     /** Apply pending changes now (e.g. before measuring or taking a screenshot). */
-    flush() {
-      if (frame) cancelAnimationFrame(frame);
-      flush();
-    },
+    flush: flushPending,
     get params() {
       return { ...p };
     },
